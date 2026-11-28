@@ -10,6 +10,7 @@ import BoardHome from "./pages/BoardHome";
 // import WelcomeModal from "./components/WelcomeModal";
 import { useState, useEffect } from "react";
 import CampaignManage from "./pages/CampaignManage";
+import MyDonations from "./pages/MyDonations";
 
 function App() {
    const [showWelcome, setShowWelcome] = useState(false);
@@ -39,6 +40,7 @@ function App() {
         <Route path="/board-home" element={<BoardHome />} />
         <Route path="/dashboard" element={<CampaignerDashboard />} />
         <Route path="/dashboard/:address" element={<CampaignManage />} />
+        <Route path="/my-donations" element={<MyDonations />} />
       </Routes>
     </BrowserRouter>
     </>

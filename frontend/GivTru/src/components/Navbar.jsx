@@ -7,6 +7,7 @@ const LINKS = [
     { path: "/donate",    label: "Browse Campaigns" },
     { path: "/register",  label: "Start Campaign" },
     { path: "/dashboard", label: "My Campaigns" },
+    { path: "/my-donations", label: "My Donations" },
 ];
 
 const css = `
@@ -103,6 +104,11 @@ const css = `
     background: var(--surface-alt);
     padding: 7px 12px;
     border-radius: var(--radius-md);
+}
+    
+@media (max-width: 1320px) {
+    .gt-address { display: none; }
+    .gt-nav-link { padding: 8px 10px; }
 }
 
 @media (max-width: 900px) {
