@@ -1,8 +1,9 @@
-import { createContext, useContext, useState, useEffect,useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useRef } from "react";
 import { ethers } from "ethers";
 import CampaignFactoryABI from "../contracts/CampaignFactory.json";
 import CampaignABI from "../contracts/Campaign.json";
 import { NETWORKS, DEFAULT_CHAIN_ID, getNetwork, toHex } from "../contracts/networks";
+import { queryAll } from "../utils/events";
 import WalletModal from "../components/WalletModal";
 
 const WalletContext = createContext();
@@ -34,6 +35,65 @@ const switchChain = async (eth, id) => {
     }
 };
 
+/**
+ * Roles a wallet can have on a network. They only ever grow on-chain (campaigns can't be deleted,
+ * boards can't change, a donation can't be un-made), so we union the fresh result with a local cache.
+ * That also keeps the "My Donations" link for a donor whose only donation was later refunded.
+ */
+const EMPTY_ROLES = { board: false, campaigner: false, donor: false };
+const cacheKey = (id, acct) => `gt:roles:${id}:${acct.toLowerCase()}`;
+const readCache = (id, acct) => {
+    try {
+        const raw = localStorage.getItem(cacheKey(id, acct));
+        return raw ? { ...EMPTY_ROLES, ...JSON.parse(raw) } : null;
+    } catch { return null; }
+};
+const writeCache = (id, acct, roles) => {
+    try { localStorage.setItem(cacheKey(id, acct), JSON.stringify(roles)); } catch { /* storage unavailable */ }
+};
+
+/**
+ * v1 factories have no event index, so we ask every campaign (1 + 2N contract reads).
+ * Kept as the fallback for networks without a v2 factory and for when an index query fails.
+ */
+async function scanRoles(acct, prov, factory) {
+    const [mine, all] = await Promise.all([
+        factory.getCampaignsByCampaigner(acct),
+        factory.getAllCampaigns(),
+    ]);
+    let board = false;
+    let donor = false;
+    await Promise.all(all.map(async (addr) => {
+        try {
+            const c = new ethers.Contract(addr, CampaignABI.abi, prov);
+            const [isMember, given] = await Promise.all([c.isBoardMember(acct), c.donations(acct)]);
+            if (isMember) board = true;
+            if (given > 0n) donor = true;
+        } catch (err) {
+            console.error("Role check failed for", addr, err);
+        }
+    }));
+    return { board, campaigner: mine.length > 0, donor };
+}
+
+/**
+ * v2 factories emit BoardMemberAdded(campaign, member) and DonationRecorded(campaign, donor, amount)
+ * with the account as an indexed topic, so each role is one filtered log query, independent of
+ * how many campaigns exist.
+ */
+async function indexedRoles(acct, prov, factory, fromBlock) {
+    const [mine, boardLogs, donorLogs] = await Promise.all([
+        factory.getCampaignsByCampaigner(acct),
+        queryAll(factory, factory.filters.BoardMemberAdded(null, acct), prov, fromBlock),
+        queryAll(factory, factory.filters.DonationRecorded(null, acct), prov, fromBlock),
+    ]);
+    return {
+        board: boardLogs.events.length > 0,
+        campaigner: mine.length > 0,
+        donor: donorLogs.events.length > 0,
+    };
+}
+
 export const WalletProvider = ({ children }) => {
     const [account, setAccount]     = useState(null);
     const [provider, setProvider]   = useState(null);
@@ -41,9 +101,10 @@ export const WalletProvider = ({ children }) => {
     const [chainId, setChainId]     = useState(null); // number
     const [loading, setLoading]     = useState(false);
     const [error, setError]         = useState(null);
-    const [isBoardMember, setIsBoardMember] = useState(false);
+    const [roles, setRoles]         = useState({ ...EMPTY_ROLES, loading: false });
     const [rawProvider, setRawProvider]     = useState(null);
     const [showModal, setShowModal]         = useState(false);
+    const rolesSeq = useRef(0); // ignore results from a scan that has been superseded
 
     // derived from the active chain
     const network        = getNetwork(chainId);
@@ -51,25 +112,49 @@ export const WalletProvider = ({ children }) => {
     const symbol         = network?.symbol || "ETH";
     const explorer       = network?.explorer || "";
 
-    const checkBoardMembership = async (acct, prov, factoryAddr) => {
-        if (!factoryAddr) { setIsBoardMember(false); return; }
-        try {
-            const factory = new ethers.Contract(factoryAddr, CampaignFactoryABI.abi, prov);
-            const allCampaigns = await factory.getAllCampaigns();
+    /**
+     * Work out this wallet's roles: campaigner (started a campaign), board (on any board), donor.
+     * Indexed networks (v2) use three event queries; others fall back to scanning every campaign.
+     */
+    const loadRoles = async (acct, prov, factoryAddr, id) => {
+        const seq = ++rolesSeq.current;
+        if (!acct || !factoryAddr) { setRoles({ ...EMPTY_ROLES, loading: false }); return; }
 
-            for (const address of allCampaigns) {
-                const campaign = new ethers.Contract(address, CampaignABI.abi, prov);
-                const isMember = await campaign.isBoardMember(acct);
-                if (isMember) {
-                    setIsBoardMember(true);
-                    return;
+        const cached = readCache(id, acct) || EMPTY_ROLES;
+        setRoles({ ...cached, loading: true }); // show what we already knew straight away
+
+        try {
+            const net = getNetwork(id);
+            const factory = new ethers.Contract(factoryAddr, CampaignFactoryABI.abi, prov);
+
+            let fresh;
+            if (net?.indexed) {
+                try {
+                    fresh = await indexedRoles(acct, prov, factory, net.deployBlock || 0);
+                } catch (err) {
+                    console.warn("Event index query failed, falling back to scan:", err);
+                    fresh = await scanRoles(acct, prov, factory);
                 }
+            } else {
+                fresh = await scanRoles(acct, prov, factory);
             }
-            setIsBoardMember(false);
+
+            const next = {
+                board:      fresh.board      || cached.board,
+                campaigner: fresh.campaigner || cached.campaigner,
+                donor:      fresh.donor      || cached.donor,
+            };
+            writeCache(id, acct, next);
+            if (seq === rolesSeq.current) setRoles({ ...next, loading: false });
         } catch (err) {
-            console.error("Board check failed:", err);
-            setIsBoardMember(false);
+            console.error("Role check failed:", err);
+            if (seq === rolesSeq.current) setRoles({ ...cached, loading: false });
         }
+    };
+
+    // call after something changes a role (a donation, launching a campaign)
+    const refreshRoles = () => {
+        if (account && provider && factoryAddress) return loadRoles(account, provider, factoryAddress, chainId);
     };
 
     // Listen on the CHOSEN wallet
@@ -83,10 +168,11 @@ export const WalletProvider = ({ children }) => {
                 const web3Provider = new ethers.BrowserProvider(rawProvider);
                 const web3Signer   = await web3Provider.getSigner();
                 const net          = await web3Provider.getNetwork();
+                const id           = Number(net.chainId);
                 setProvider(web3Provider);
                 setSigner(web3Signer);
                 setAccount(accounts[0]);
-                checkBoardMembership(accounts[0], web3Provider, getNetwork(net.chainId)?.factory);
+                loadRoles(accounts[0], web3Provider, getNetwork(id)?.factory, id);
             }
         };
 
@@ -98,7 +184,7 @@ export const WalletProvider = ({ children }) => {
             setProvider(web3Provider);
             setSigner(web3Signer);
             setChainId(id);
-            checkBoardMembership(addr, web3Provider, getNetwork(id)?.factory);
+            loadRoles(addr, web3Provider, getNetwork(id)?.factory, id);
         };
 
         rawProvider.on("accountsChanged", handleAccountsChanged);
@@ -154,7 +240,8 @@ export const WalletProvider = ({ children }) => {
             setSigner(web3Signer);
             setAccount(accounts[0]);
             setChainId(id);
-            await checkBoardMembership(accounts[0], web3Provider, getNetwork(id)?.factory);
+            // not awaited: connecting shouldn't wait for the role lookup
+            loadRoles(accounts[0], web3Provider, getNetwork(id)?.factory, id);
         } catch (err) {
             if (err.code === 4001) {
                 setError("Connection rejected.");
@@ -179,12 +266,13 @@ export const WalletProvider = ({ children }) => {
     };
 
     const disconnectWallet = () => {
+        rolesSeq.current++; // drop any lookup still in flight
         setAccount(null);
         setProvider(null);
         setSigner(null);
         setChainId(null);
         setError(null);
-        setIsBoardMember(false);
+        setRoles({ ...EMPTY_ROLES, loading: false });
         setRawProvider(null);
     };
 
@@ -205,7 +293,11 @@ export const WalletProvider = ({ children }) => {
             factoryAddress,
             loading,
             error,
-            isBoardMember,
+            isBoardMember: roles.board,
+            hasCampaigns: roles.campaigner,
+            hasDonated: roles.donor,
+            rolesLoading: roles.loading,
+            refreshRoles,
             connectWallet,
             disconnectWallet,
             switchNetwork,

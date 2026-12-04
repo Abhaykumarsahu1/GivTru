@@ -10,6 +10,8 @@ const REVERTS = {
     "Minimum donation is": "The minimum donation is 0.01.",
     "Campaign deadline not reached yet": "Refunds open once the campaign deadline has passed.",
     "Goal was met": "This campaign reached its goal, so refunds aren't available.",
+    "Goal not reached yet": "Withdrawals open only after the campaign reaches its goal.",
+    "Campaigner cannot be a board member": "The campaigner can't also be on the board. Remove that address from the board.",
     "No donation to refund": "You have no donation to refund on this campaign.",
     "Refund transfer failed": "The refund transfer failed. Please try again.",
     "Amount must be > 0": "Enter an amount greater than zero.",
@@ -47,6 +49,17 @@ const candidates = (err) =>
         err?.message,
     ].filter((s) => typeof s === "string");
 
+// Wallets and RPCs bury the useful text several levels deep (e.g. err.info.error.data.message),
+// so collect every string in the error object instead of guessing where it is.
+function deepStrings(value, out = [], depth = 0, seen = new Set()) {
+    if (value == null || depth > 6) return out;
+    if (typeof value === "string") { out.push(value); return out; }
+    if (typeof value !== "object" || seen.has(value)) return out;
+    seen.add(value);
+    for (const key of Object.keys(value)) deepStrings(value[key], out, depth + 1, seen);
+    return out;
+}
+
 export function friendlyError(err) {
     if (!err) return FALLBACK;
     if (typeof err === "string") return err;
@@ -54,15 +67,16 @@ export function friendlyError(err) {
     if (isRejected(err)) return "You cancelled the request in your wallet.";
 
     const texts = candidates(err);
+    const everything = deepStrings(err);
 
     // known contract revert reasons first
-    for (const text of texts) {
+    for (const text of [...texts, ...everything]) {
         for (const key of Object.keys(REVERTS)) {
             if (text.includes(key)) return REVERTS[key];
         }
     }
 
-    const blob = texts.join(" ").toLowerCase();
+    const blob = [...texts, ...everything].join(" ").toLowerCase();
 
     if (err?.code === "INSUFFICIENT_FUNDS" || blob.includes("insufficient funds"))
         return "Your wallet doesn't have enough funds to cover this plus gas.";

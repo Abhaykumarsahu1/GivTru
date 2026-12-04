@@ -3,13 +3,6 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { NETWORKS } from "../contracts/networks";
 import GivTru from "../assets/GivTru.png";
 
-const LINKS = [
-    { path: "/donate",    label: "Browse Campaigns" },
-    { path: "/register",  label: "Start Campaign" },
-    { path: "/dashboard", label: "My Campaigns" },
-    { path: "/my-donations", label: "My Donations" },
-];
-
 const css = `
 /* logo (left) | links (centered in the free space) | wallet controls (right) */
 .gt-nav {
@@ -105,36 +98,46 @@ const css = `
     padding: 7px 12px;
     border-radius: var(--radius-md);
 }
-    
+
 @media (max-width: 1320px) {
     .gt-address { display: none; }
     .gt-nav-link { padding: 8px 10px; }
 }
-
 @media (max-width: 900px) {
     .gt-nav { display: flex; flex-wrap: wrap; justify-content: space-between; }
     .gt-nav-links { order: 3; width: 100%; justify-content: center; overflow-x: auto; }
 }
 @media (max-width: 560px) {
-    .gt-address { display: none; }
     .gt-nav-right { gap: 8px; }
 }
 `;
 
 const Navbar = () => {
     const {
-        account, connectWallet, disconnectWallet, shortAddress,
-        loading, isBoardMember, chainId, switchNetwork,
+        account, connectWallet, disconnectWallet, shortAddress, loading,
+        isBoardMember, hasCampaigns, hasDonated, chainId, switchNetwork,
     } = useWallet();
     const navigate = useNavigate();
     const location = useLocation();
 
-    const isActive = (path) =>
-    location.pathname === path ||
-    location.pathname.startsWith(path + "/") || (path === "/board-home" && location.pathname.startsWith("/board/")) ||
-    (path === "/donate" && location.pathname.startsWith("/campaign/"));
-    const unsupported = account && !NETWORKS[chainId];
+    // the register page is a focused flow with its own tiny header
     if (location.pathname === "/register") return null;
+
+    const isActive = (path) =>
+        location.pathname === path ||
+        location.pathname.startsWith(path + "/") ||
+        (path === "/donate" && location.pathname.startsWith("/campaign/")) ||
+        (path === "/board-home" && location.pathname.startsWith("/board/"));
+
+    // what a connected wallet sees depends on what it has actually done
+    const links = [
+        { path: "/donate",       label: "Browse Campaigns", show: true },
+        { path: "/my-donations", label: "My Donations",     show: hasDonated },
+        { path: "/register",     label: "Start Campaign",   show: true },
+        { path: "/dashboard",    label: "My Campaigns",     show: hasCampaigns },
+    ].filter((l) => l.show);
+
+    const unsupported = account && !NETWORKS[chainId];
 
     return (
         <>
@@ -147,7 +150,7 @@ const Navbar = () => {
 
                 {/* always rendered so the grid keeps its middle column */}
                 <div className="gt-nav-links">
-                    {account && LINKS.map((l) => (
+                    {account && links.map((l) => (
                         <button
                             key={l.path}
                             className={`gt-nav-link${isActive(l.path) ? " is-active" : ""}`}

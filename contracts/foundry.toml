@@ -6,6 +6,11 @@ remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"
 ]
 
+[invariant]
+runs = 256
+depth = 15
+fail_on_revert = false
+
 [rpc_endpoints]
 sepolia = "${SEPOLIA_RPC_URL}"
 arbitrum = "${ARBITRUM_RPC_URL}"

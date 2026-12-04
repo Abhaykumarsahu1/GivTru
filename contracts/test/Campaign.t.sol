@@ -140,7 +140,8 @@ contract CampaignTest is Test {
         assertEq(campaign.title(), "Save the Forests");
         assertEq(campaign.goalAmount(), goalAmount);
         assertEq(campaign.totalDonated(), 0);
-        assertEq(uint(campaign.status()), uint(Campaign.CampaignStatus.Active));
+        assertFalse(campaign.isExpired());
+        assertFalse(campaign.goalReached());
     }
 
     function test_BoardMembersSetCorrectly() public view {
@@ -265,7 +266,7 @@ contract CampaignTest is Test {
 
     function test_CampaignerCanCreateWithdrawalRequest() public {
         vm.prank(donor1);
-        campaign.donate{value: 5 ether}();
+        campaign.donate{value: 10 ether}(); // goal is 10 ether (v2: requests need the goal met)
 
         vm.prank(campaigner);
         campaign.createWithdrawalRequest("Buy saplings", 1 ether);
@@ -284,11 +285,11 @@ contract CampaignTest is Test {
 
     function test_RevertIf_RequestAmountExceedsBalance() public {
         vm.prank(donor1);
-        campaign.donate{value: 1 ether}();
+        campaign.donate{value: 10 ether}();
 
         vm.prank(campaigner);
         vm.expectRevert("Insufficient contract balance");
-        campaign.createWithdrawalRequest("Too much", 5 ether);
+        campaign.createWithdrawalRequest("Too much", 11 ether);
     }
 
     // ─────────────────────────────────────────
@@ -297,7 +298,7 @@ contract CampaignTest is Test {
 
     function _setupRequestWithFunds() internal returns (uint256) {
         vm.prank(donor1);
-        campaign.donate{value: 5 ether}();
+        campaign.donate{value: 10 ether}(); // meets the 10 ether goal
 
         vm.prank(campaigner);
         campaign.createWithdrawalRequest("Buy equipment", 2 ether);

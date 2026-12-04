@@ -3,24 +3,19 @@ pragma solidity ^0.8.19;
 
 import "./Campaign.sol";
 
+/**
+ * @title CampaignFactory (v2)
+ * @notice Deploys campaigns and keeps an event index so a client can find the campaigns an
+ *         account created, donated to, or sits on the board of, with a few filtered log
+ *         queries instead of one call per campaign.
+ */
 contract CampaignFactory {
 
-    // ─────────────────────────────────────────
-    //  STATE VARIABLES
-    // ─────────────────────────────────────────
-
-    address[] public deployedCampaigns;  // list of all campaign contract addresses
-    
-    // campaigner address → their campaign addresses
+    address[] public deployedCampaigns;
     mapping(address => address[]) public campaignerToCampaigns;
-    
-    // campaign address → exists (for quick lookup)
     mapping(address => bool) public isCampaign;
 
-    // ─────────────────────────────────────────
-    //  EVENTS
-    // ─────────────────────────────────────────
-
+    // Unchanged from v1 so existing event parsing keeps working.
     event CampaignCreated(
         address indexed campaignAddress,
         address indexed campaigner,
@@ -29,15 +24,10 @@ contract CampaignFactory {
         uint256 deadline
     );
 
-    // ─────────────────────────────────────────
-    //  CREATE CAMPAIGN
-    // ─────────────────────────────────────────
+    // New in v2: the index. Filter by the indexed `member` / `donor` topic.
+    event BoardMemberAdded(address indexed campaign, address indexed member);
+    event DonationRecorded(address indexed campaign, address indexed donor, uint256 amount);
 
-    /**
-     * @dev Deploys a new Campaign contract and registers it.
-     *      Called by the campaigner from the frontend.
-     *      msg.sender becomes the campaigner of that campaign.
-     */
     function createCampaign(
         string  memory   _title,
         string  memory   _description,
@@ -46,9 +36,8 @@ contract CampaignFactory {
         uint256          _deadline,
         address[] memory _boardMembers
     ) external returns (address) {
-        // deploy a fresh Campaign contract
         Campaign newCampaign = new Campaign(
-            msg.sender,     // campaigner
+            msg.sender,
             _title,
             _description,
             _ipfsHash,
@@ -59,41 +48,34 @@ contract CampaignFactory {
 
         address campaignAddress = address(newCampaign);
 
-        // register it
         deployedCampaigns.push(campaignAddress);
         campaignerToCampaigns[msg.sender].push(campaignAddress);
         isCampaign[campaignAddress] = true;
 
-        emit CampaignCreated(
-            campaignAddress,
-            msg.sender,
-            _title,
-            _goalAmount,
-            _deadline
-        );
+        emit CampaignCreated(campaignAddress, msg.sender, _title, _goalAmount, _deadline);
+
+        for (uint256 i = 0; i < _boardMembers.length; i++) {
+            emit BoardMemberAdded(campaignAddress, _boardMembers[i]);
+        }
 
         return campaignAddress;
     }
 
-    // ─────────────────────────────────────────
-    //  VIEW HELPERS
-    // ─────────────────────────────────────────
+    /// @dev Called by a campaign after each accepted donation. Only campaigns this factory
+    ///      deployed can write to the index, so every DonationRecorded event is genuine.
+    function recordDonation(address donor, uint256 amount) external {
+        require(isCampaign[msg.sender], "Only campaigns");
+        emit DonationRecorded(msg.sender, donor, amount);
+    }
 
-    /// @dev Returns all deployed campaign addresses (for donor dashboard)
     function getAllCampaigns() external view returns (address[] memory) {
         return deployedCampaigns;
     }
 
-    /// @dev Returns all campaigns created by a specific campaigner
-    function getCampaignsByCampaigner(address _campaigner)
-        external
-        view
-        returns (address[] memory)
-    {
+    function getCampaignsByCampaigner(address _campaigner) external view returns (address[] memory) {
         return campaignerToCampaigns[_campaigner];
     }
 
-    /// @dev Total number of campaigns ever created
     function getTotalCampaigns() external view returns (uint256) {
         return deployedCampaigns.length;
     }
