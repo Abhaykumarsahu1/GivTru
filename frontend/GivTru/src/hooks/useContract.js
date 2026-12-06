@@ -4,7 +4,7 @@ import CampaignFactoryABI from "../contracts/CampaignFactory.json";
 import CampaignABI from "../contracts/Campaign.json";
 
 export const useContract = () => {
-    const { signer, provider, factoryAddress } = useWallet();
+    const { signer, factoryAddress, readProvider, readFactoryAddress } = useWallet();
 
     const getFactoryContract = () => {
         if (!signer || !factoryAddress) return null;
@@ -17,15 +17,14 @@ export const useContract = () => {
     };
 
     const getFactoryContractReadOnly = () => {
-        if (!provider || !factoryAddress) return null;
-        return new ethers.Contract(factoryAddress, CampaignFactoryABI.abi, provider);
-    };
+    if (!readProvider || !readFactoryAddress) return null;
+    return new ethers.Contract(readFactoryAddress, CampaignFactoryABI.abi, readProvider);
+};
 
-    const getCampaignContractReadOnly = (address) => {
-        if (!provider) return null;
-        return new ethers.Contract(address, CampaignABI.abi, provider);
-    };
-
+const getCampaignContractReadOnly = (address) => {
+    if (!readProvider) return null;
+    return new ethers.Contract(address, CampaignABI.abi, readProvider);
+};
     return {
         getFactoryContract,
         getCampaignContract,
