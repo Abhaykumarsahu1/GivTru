@@ -13,8 +13,21 @@ import { useLayoutEffect } from "react";
  */
 
 const css = `
-.gt-wh { background: linear-gradient(135deg, #0b1220 0%, #12203a 58%, #0f2d2a 100%); color: #ffffff; }
-.gt-wh-inner { max-width: 1200px; margin: 0 auto; padding: 24px var(--page-gutter) 30px; }
+.gt-wh {
+    position: relative;
+    overflow: hidden;
+    width: calc(100% - 2 * var(--page-gutter));
+    max-width: calc(1200px - 2 * var(--page-gutter));
+    margin: 20px auto 0;
+    border-radius: 24px;
+    color: #ffffff;
+    background:
+        radial-gradient(520px 260px at 92% 0%, rgba(34, 197, 94, 0.20), transparent 70%),
+        radial-gradient(420px 240px at 0% 100%, rgba(99, 102, 241, 0.16), transparent 70%),
+        linear-gradient(135deg, #0b1220 0%, #12203a 58%, #0f2d2a 100%);
+    box-shadow: 0 24px 50px rgba(11, 18, 32, 0.20), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.gt-wh-inner { padding: 30px 32px 34px; }
 .gt-wh-back {
     display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 12px 6px 6px;
     background: none; border: none; border-radius: 10px; cursor: pointer;
@@ -35,7 +48,13 @@ const css = `
 .gt-wh-stat span { display: block; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.6); text-transform: uppercase; letter-spacing: 0.05em; }
 .gt-wh-stat strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
 .gt-wh-stat small { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
-@media (max-width: 640px) { .gt-wh h1 { font-size: 26px; } .gt-wh-actions .gt-btn { width: 100%; } .gt-wh-actions { width: 100%; } }
+@media (max-width: 640px) {
+    .gt-wh { border-radius: 20px; margin-top: 14px; }
+    .gt-wh-inner { padding: 22px 18px 24px; }
+    .gt-wh h1 { font-size: 26px; }
+    .gt-wh-actions .gt-btn { width: 100%; }
+    .gt-wh-actions { width: 100%; }
+}
 `;
 
 function useCss() {
