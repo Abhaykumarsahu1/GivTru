@@ -11,6 +11,7 @@ import BoardHome from "./pages/BoardHome";
 import { useState, useEffect } from "react";
 import CampaignManage from "./pages/CampaignManage";
 import MyDonations from "./pages/MyDonations";
+import NotFound from "./pages/NotFound";
 
 function App() {
    const [showWelcome, setShowWelcome] = useState(false);
@@ -38,9 +39,10 @@ function App() {
         <Route path="/dashboard"             element={<CampaignerDashboard />} />
         <Route path="/board/:address"        element={<BoardDashboard />} />
         <Route path="/board-home" element={<BoardHome />} />
-        <Route path="/dashboard" element={<CampaignerDashboard />} />
+        {/* <Route path="/dashboard" element={<CampaignerDashboard />} /> */}
         <Route path="/dashboard/:address" element={<CampaignManage />} />
         <Route path="/my-donations" element={<MyDonations />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
     </>
