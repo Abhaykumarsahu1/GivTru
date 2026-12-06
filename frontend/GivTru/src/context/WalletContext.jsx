@@ -93,6 +93,16 @@ async function indexedRoles(acct, prov, factory, fromBlock) {
         donor: donorLogs.events.length > 0,
     };
 }
+// read-only provider for visitors with no wallet (one per chain, reused)
+const publicProviders = new Map();
+const getPublicProvider = (id) => {
+    const net = NETWORKS[id];
+    if (!net?.rpc) return null;
+    if (!publicProviders.has(id)) {
+        publicProviders.set(id, new ethers.JsonRpcProvider(net.rpc, id, { staticNetwork: true }));
+    }
+    return publicProviders.get(id);
+};
 
 export const WalletProvider = ({ children }) => {
     const [account, setAccount]     = useState(null);
@@ -111,6 +121,13 @@ export const WalletProvider = ({ children }) => {
     const factoryAddress = network?.factory || null;
     const symbol         = network?.symbol || "ETH";
     const explorer       = network?.explorer || "";
+    // what the app READS from: the wallet's chain when connected, otherwise the default chain over a public RPC
+    const connected          = !!(account && chainId);
+    const readChainId        = connected ? chainId : DEFAULT_CHAIN_ID;
+    const readNetwork        = getNetwork(readChainId);
+    const readFactoryAddress = readNetwork?.factory || null;
+    const readSymbol         = readNetwork?.symbol || "ETH";
+    const readProvider       = connected ? provider : getPublicProvider(DEFAULT_CHAIN_ID);
 
     /**
      * Work out this wallet's roles: campaigner (started a campaign), board (on any board), donor.
@@ -290,6 +307,11 @@ export const WalletProvider = ({ children }) => {
             network,
             symbol,
             explorer,
+            readChainId, 
+            readNetwork, 
+            readFactoryAddress, 
+            readSymbol, 
+            readProvider,
             factoryAddress,
             loading,
             error,
