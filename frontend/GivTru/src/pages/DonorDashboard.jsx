@@ -4,6 +4,7 @@ import { useWallet } from "../context/WalletContext";
 import { useContract } from "../hooks/useContract";
 import CampaignCard, { CampaignCardSkeleton } from "../components/CampaignCard";
 import { campaignState, percentFunded, formatAmount } from "../utils/campaign";
+import GtSelect from "../components/GtSelect";
 
 const css = `
 .gt-br { min-height: calc(100vh - 69px); background: #f8fafc; }
@@ -127,7 +128,7 @@ const useNow = (ms = 60000) => {
  * switching to a public RPC later only means changing this hook.
  */
 function useCampaigns() {
-    const { chainId, provider } = useWallet();
+    const { readChainId, readProvider } = useWallet();
     const { getFactoryContractReadOnly, getCampaignContractReadOnly } = useContract();
     const [state, setState] = useState({ status: "loading", campaigns: [], failed: 0 });
     const [reloadKey, setReloadKey] = useState(0);
@@ -180,14 +181,14 @@ function useCampaigns() {
         return () => { cancelled = true; };
         // provider/chainId change whenever the wallet switches network
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chainId, provider, reloadKey]);
+    }, [readChainId, readProvider, reloadKey]);
 
     return { ...state, reload: () => setReloadKey((k) => k + 1) };
 }
 
 const DonorDashboard = () => {
     const navigate = useNavigate();
-    const { symbol, network } = useWallet();
+    const { readSymbol: symbol, readNetwork: network } = useWallet();
     const { status, campaigns, failed, reload } = useCampaigns();
     const now = useNow();
 
@@ -305,11 +306,18 @@ const DonorDashboard = () => {
                             </div>
                             <label className="gt-br-sort">
                                 Sort by
-                                <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                                    {Object.entries(SORTS).map(([id, s]) => (
-                                        <option key={id} value={id}>{s.label}</option>
-                                    ))}
-                                </select>
+                               <GtSelect
+    align="right"
+    ariaLabel="Sort campaigns"
+    value={sort}
+    onChange={setSort}
+    options={[
+        { value: "newest",  label: "Newest first" },
+        { value: "ending",  label: "Ending soon" },
+        { value: "funded",  label: "Most funded" },
+        { value: "raised",  label: "Most raised" },
+    ]}
+/>
                             </label>
                         </div>
 

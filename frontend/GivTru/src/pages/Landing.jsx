@@ -126,7 +126,7 @@ const Landing = () => {
                         <button className="gt-btn gt-btn-primary gt-btn-lg" onClick={() => go("/register")}>
                             Start a Campaign
                         </button>
-                        <button className="gt-btn gt-btn-secondary gt-btn-lg" onClick={() => go("/donate")}>
+                        <button className="gt-btn gt-btn-secondary gt-btn-lg" onClick={() => navigate("/donate")}>
                             Browse Campaigns
                         </button>
                     </div>

@@ -5,6 +5,7 @@ import { useWallet } from "../context/WalletContext";
 import { useContract } from "../hooks/useContract";
 import { useToast } from "../context/ToastContext";
 import { getIPFSUrl } from "../utils/ipfs";
+import TransparencyPanel from "../components/TransparencyPanel";
 import TxLink from "../components/TxLink";
 import {
     DEFAULT_IPFS_HASH, STATE_META, campaignState, percentFunded, percentLabel,
@@ -279,7 +280,7 @@ const lower = (a) => (a ? a.toLowerCase() : "");
  *  - `activity` : events (donation list, votes, refunds); loaded after the page is already visible
  */
 function useCampaignData(address) {
-    const { account, provider, chainId } = useWallet();
+    const { account, readProvider: provider, readChainId: chainId } = useWallet();
     const { getCampaignContractReadOnly } = useContract();
     const [core, setCore] = useState({ status: "loading", data: null, key: "" });
     const [activity, setActivity] = useState({ status: "loading", donations: [], votes: {}, refunds: {}, partial: false, key: "" });
@@ -460,7 +461,8 @@ const CampaignDetail = () => {
     const { address } = useParams();
     const navigate = useNavigate();
     const toast = useToast();
-    const { account, network, symbol, explorer, connectWallet, loading: walletLoading } = useWallet();
+    const { account, readNetwork: network, readSymbol: symbol, connectWallet, loading: walletLoading } = useWallet();
+    const explorer = network?.explorer || "";
     const { getCampaignContract } = useContract();
     const { core, activity, reload } = useCampaignData(address);
     const now = useNow();
@@ -883,6 +885,7 @@ const CampaignDetail = () => {
                                 </div>
                             </div>
                         </section>
+                        <TransparencyPanel address={address} />
                     </div>
                 </div>
 
